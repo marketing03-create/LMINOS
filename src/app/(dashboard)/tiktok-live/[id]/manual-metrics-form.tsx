@@ -189,6 +189,7 @@ export function SessionEditor({
   products,
   remarks,
   initial,
+  filled = false,
 }: {
   sessionId: string;
   isStreamer: boolean;
@@ -199,6 +200,8 @@ export function SessionEditor({
   /** This live's saved note. The streamer's Home feed no longer carries one. */
   remarks: string | null;
   initial: Record<string, number | null>;
+  /** Every required number is in ("All numbers in ✓") — no screenshot section then. */
+  filled?: boolean;
 }) {
   const leadFields = isStreamer ? LEAD_FIELDS : [...LEAD_FIELDS, ...ADMIN_LEAD_FIELDS];
   const allFields = [...leadFields, ...LIVE_FIELDS, ...BACKEND_FIELDS];
@@ -409,16 +412,20 @@ export function SessionEditor({
           a fourth section, reorder the markup and take the desktop diff instead
           of stacking a second `order-*` on top. */}
       <div className="flex flex-col gap-6">
-        <section className="order-2 lg:order-1">
-          <SessionScreenshotCard
-            sessionId={sessionId}
-            aiConfigured={aiConfigured}
-            active={!!readValues}
-            disabled={busy}
-            onRead={handleRead}
-            onDiscard={handleDiscard}
-          />
-        </section>
+        {/* A live with every number in has nothing left to read; the section
+            stays while a read is still being reviewed. */}
+        {(!filled || readValues) && (
+          <section className="order-2 lg:order-1">
+            <SessionScreenshotCard
+              sessionId={sessionId}
+              aiConfigured={aiConfigured}
+              active={!!readValues}
+              disabled={busy}
+              onRead={handleRead}
+              onDiscard={handleDiscard}
+            />
+          </section>
+        )}
 
         <section className="order-3 lg:order-2">
           <ProductSelect sessionId={sessionId} initial={products} />

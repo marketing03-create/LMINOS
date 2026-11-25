@@ -203,6 +203,7 @@ export default async function TikTokSessionPage({
             }
             products={s.products ?? []}
             remarks={s.remarks}
+            filled={missing.length === 0}
             initial={{
               totalViews: s.totalViews,
               peakViewers: s.peakViewers,
