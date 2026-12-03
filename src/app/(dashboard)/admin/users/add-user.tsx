@@ -99,10 +99,9 @@ export function AddUser() {
       setInvite(
         `You've been added to TT Stars.\n\n` +
           `1. Open ${origin}\n` +
-          `2. Enter your email: ${email.trim()}\n` +
-          `3. Tap "Email me a code"\n` +
-          `4. Check your inbox and type the 6-digit code\n\n` +
-          `Any email works — Outlook, Gmail, anything. No password needed.`
+          `2. Your login email: ${email.trim()}\n` +
+          `3. Tap "Continue with Google" and choose that email\n\n` +
+          `No password to create.`
       );
       setCopied(false);
       setCopyFailed(false);
