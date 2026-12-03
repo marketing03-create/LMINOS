@@ -146,7 +146,7 @@ export function PeopleTable({
     },
     trailingRows: orphans.map((h) => (
       <tr key={h.id} className="border-t border-zinc-100 bg-zinc-50/60 dark:border-zinc-900 dark:bg-zinc-900/30">
-        <td colSpan={5} className={cell}>
+        <td colSpan={6} className={cell}>
           <span className="mr-3 text-xs text-zinc-500">Not assigned</span>
           <select
             value=""

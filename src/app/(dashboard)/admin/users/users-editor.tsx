@@ -15,6 +15,10 @@ export type UserRow = {
   role: string;
   isActive: boolean;
   telegramPaired: boolean;
+  /** "Today, 1:14 pm", "never" (added, hasn't signed in), or null = couldn't be read. */
+  lastUsed: string | null;
+  /** A phone or browser gets their notifications; null = couldn't be read. */
+  notifications: boolean | null;
 };
 
 // LMIROS is TikTok-only now: an account is either an admin or a live streamer.
@@ -118,6 +122,7 @@ function UsersTable({
             <Th>Role</Th>
             <Th>Active</Th>
             <Th>Telegram</Th>
+            <Th>Last used</Th>
             {columns?.headers}
             <Th></Th>
           </tr>
@@ -125,7 +130,7 @@ function UsersTable({
         <tbody>
           {rows.length === 0 && (
             <tr>
-              <td colSpan={6 + (columns?.count ?? 0)} className="px-4 py-10 text-center text-zinc-500">
+              <td colSpan={7 + (columns?.count ?? 0)} className="px-4 py-10 text-center text-zinc-500">
                 No users yet.
               </td>
             </tr>
@@ -255,6 +260,20 @@ function Row({
         />
       </td>
       <td rowSpan={span} className={cell}>{r.telegramPaired ? "✓" : "—"}</td>
+      <td rowSpan={span} className={`${cell} whitespace-nowrap`}>
+        {r.lastUsed === "never" ? (
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+            Not signed in yet
+          </span>
+        ) : (
+          <span className="tabular-nums">{r.lastUsed ?? "—"}</span>
+        )}
+        {r.notifications !== null && r.lastUsed !== "never" && (
+          <span className="mt-0.5 block text-xs text-zinc-500 dark:text-zinc-400">
+            Notifications {r.notifications ? "on" : "off"}
+          </span>
+        )}
+      </td>
       {lines?.[0]}
       <td rowSpan={span} className={`${cell} text-right whitespace-nowrap`}>
         {err && <span className="text-xs text-red-500 mr-2">{err}</span>}
@@ -533,6 +552,14 @@ function UsersCardList({
                     {!d.active && <Chip tone="amber">Inactive</Chip>}
                     {isSelf && <Chip>You</Chip>}
                     {r.telegramPaired && <Chip tone="emerald">Telegram</Chip>}
+                    {r.lastUsed === "never" ? (
+                      <Chip tone="amber">Not signed in yet</Chip>
+                    ) : (
+                      <>
+                        {r.lastUsed && <Chip>Used {r.lastUsed.replace(/^(Today|Yesterday)/, (w) => w.toLowerCase())}</Chip>}
+                        {r.notifications !== null && <Chip>Notifications {r.notifications ? "on" : "off"}</Chip>}
+                      </>
+                    )}
                   </>
                 }
                 // Errors belong on the card, not in the old `whitespace-nowrap`

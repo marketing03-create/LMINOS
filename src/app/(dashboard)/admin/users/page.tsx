@@ -16,6 +16,7 @@ import { StatusBar } from "@/components/status-bar";
 import { type UserRow } from "./users-editor";
 import { AddUser } from "./add-user";
 import { PeopleTable } from "./people-table";
+import { lastUsedLabel } from "@/lib/auth/last-used-core";
 
 type Heartbeat = { lastBeatAt: Date | null; note: string | null };
 
@@ -105,8 +106,16 @@ async function loadPeople(): Promise<{ rows: UserRow[]; error: string | null }> 
       })
       .from(users)
       .orderBy(asc(users.email))) as unknown as Array<
-      Omit<UserRow, "telegramPaired"> & { telegramChatId: string | null }
+      Omit<UserRow, "telegramPaired" | "lastUsed" | "notifications"> & { telegramChatId: string | null }
     >;
+
+    // Extras: if either can't be read, the people still list — without it.
+    const { lastUsedByUser, usersWithNotifications } = await import("@/lib/auth/last-used");
+    const [used, notified] = await Promise.all([
+      lastUsedByUser().catch(() => null),
+      usersWithNotifications().catch(() => null),
+    ]);
+    const now = new Date();
 
     return {
       rows: list.map((r) => ({
@@ -116,6 +125,8 @@ async function loadPeople(): Promise<{ rows: UserRow[]; error: string | null }> 
         role: r.role,
         isActive: r.isActive,
         telegramPaired: !!r.telegramChatId,
+        lastUsed: used ? (used.get(r.id) ? lastUsedLabel(used.get(r.id)!, now) : "never") : null,
+        notifications: notified ? notified.has(r.id) : null,
       })),
       error: null,
     };
