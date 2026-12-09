@@ -60,13 +60,15 @@ const HELP: Record<string, string> = {
  * When has a fixed width so Handle knows where to stick; the edge line marks
  * where the pinned block ends. Sticky cells need an opaque background, and it
  * has to follow the row's hover colour.
+ * The hover colour must be opaque too: a translucent one lets the scrolled
+ * columns show through the pinned When / Handle cells.
  */
 const WHEN_W = "w-[10.5rem] min-w-[10.5rem] max-w-[10.5rem]";
 const HANDLE_LEFT = "left-[10.5rem]";
 const STICKY_EDGE =
   "shadow-[inset_-1px_0_0_var(--color-zinc-200)] dark:shadow-[inset_-1px_0_0_var(--color-zinc-800)]";
 const STICKY_BG =
-  "bg-white dark:bg-zinc-950 group-hover:bg-zinc-50 dark:group-hover:bg-zinc-900/50";
+  "bg-white dark:bg-zinc-950 group-hover:bg-zinc-50 dark:group-hover:bg-[color-mix(in_oklab,var(--color-zinc-900)_50%,var(--color-zinc-950))]";
 
 /** Cell colour by source: white = Fly.io connector, yellow = a person entered it. */
 const sc = (s: SessionRow, f: keyof SessionRow) => sourceClass(f, s[f], s.userEntered);

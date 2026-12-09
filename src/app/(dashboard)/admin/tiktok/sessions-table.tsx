@@ -342,7 +342,7 @@ const HANDLE_LEFT = "left-[10.5rem]";
 const STICKY_EDGE =
   "shadow-[inset_-1px_0_0_var(--color-zinc-200)] dark:shadow-[inset_-1px_0_0_var(--color-zinc-800)]";
 const STICKY_BG =
-  "bg-white dark:bg-zinc-950 group-hover:bg-zinc-50 dark:group-hover:bg-zinc-900/50";
+  "bg-white dark:bg-zinc-950 group-hover:bg-zinc-50 dark:group-hover:bg-[color-mix(in_oklab,var(--color-zinc-900)_50%,var(--color-zinc-950))]";
 
 function Th({
   children,
