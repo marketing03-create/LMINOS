@@ -40,6 +40,11 @@ const serverSchema = z.object({
   // X-Telegram-Bot-Api-Secret-Token). Set it — see docs on webhook setup.
   TELEGRAM_WEBHOOK_SECRET: z.string().min(1).optional(),
 
+  // Adrify's key for the read-only API (/api/external, lib/auth/external.ts).
+  // At least 32 characters; the same value is TTSTARS_API_KEY in Adrify.
+  // Unset or too short = the API answers 401 to everyone; never blocks the app.
+  ADRIFY_API_KEY: z.string().optional(),
+
   AUTH_ALLOWED_DOMAINS: z.string().optional(),
 
   // Web Push — LMIROS's own phone notifications. All three unset = push off

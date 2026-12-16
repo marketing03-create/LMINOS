@@ -52,6 +52,19 @@ describe("admin APIs require an admin", () => {
   });
 });
 
+describe("the API for Adrify checks its key", () => {
+  // /api/external is public in proxy.ts, so every route there must check the
+  // bearer key itself, and only ever read.
+  const routes = files(join(ROOT, "src/app/api/external"), "route.ts");
+
+  it.each(routes.map(rel))("%s answers only to the key, and only GET", (p) => {
+    const src = readFileSync(join(ROOT, p), "utf8");
+    expect(src).toMatch(/if \(!externalAuthorized\(request\.headers\.get\("authorization"\)\)\)/);
+    expect(src).toMatch(/status: 401/);
+    expect(src).not.toMatch(/export async function (POST|PATCH|PUT|DELETE)\b/);
+  });
+});
+
 describe("public report links check their key", () => {
   // /api/reports is public in proxy.ts (Google Sheets fetches it without a
   // login), so every route there must look its key up before answering.
