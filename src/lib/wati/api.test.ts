@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanEndpoint, cleanToken, newWebhookKey } from "./api";
+import { cleanEndpoint, cleanToken, newWebhookKey, tiktokAccountsIn } from "./api";
 
 describe("cleanEndpoint", () => {
   it("keeps the tenant URL and drops any API tail", () => {
@@ -36,5 +36,25 @@ describe("newWebhookKey", () => {
     const a = newWebhookKey();
     expect(a).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(newWebhookKey()).not.toBe(a);
+  });
+});
+
+describe("tiktokAccountsIn", () => {
+  it("keeps only TikTok accounts, with their state", () => {
+    const body = {
+      channels: [
+        { id: "w1", name: "Support", channel: "WhatsApp", phone_number: "60100000000" },
+        { id: "t1", name: "TikTok", channel: "TikTok", account_name: "@abangduit.my", connection_status: "enabled" },
+        { id: "t2", name: "duitbestie.my", channel: "tiktok", connection_status: "expired" },
+      ],
+    };
+    expect(tiktokAccountsIn(body)).toEqual([
+      { id: "t1", name: "abangduit.my", expired: false },
+      { id: "t2", name: "duitbestie.my", expired: true },
+    ]);
+  });
+  it("is empty for anything else", () => {
+    expect(tiktokAccountsIn(null)).toEqual([]);
+    expect(tiktokAccountsIn({ channels: "x" })).toEqual([]);
   });
 });

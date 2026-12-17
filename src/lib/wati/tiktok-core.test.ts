@@ -23,6 +23,24 @@ describe("parseTikTokMessage", () => {
     );
     expect(m).toMatchObject({ direction: "in", channelId: "ch1", channelLabel: "AdminAin111", senderId: "u42", name: "Siti", text: "nak pinjam", conversationId: "c9" });
   });
+  it("reads WATI's documented payload: waId is the sender, not a username", () => {
+    const m = parseTikTokMessage(
+      {
+        eventType: "message", channelType: "TikTok", channelId: "6752a5e96ad97b0213456789", id: "6752a5e96ad97b0212222222",
+        conversationId: "6752a5e96ad97b0213333333", whatsappMessageId: "tiktok-provider-message-id", waId: "tiktok-sender-id",
+        type: "text", text: "Hello", username: "@siti",
+      },
+      now
+    );
+    expect(m).toMatchObject({
+      direction: "in", channelId: "6752a5e96ad97b0213456789", channelLabel: null, senderId: "tiktok-sender-id",
+      conversationId: "6752a5e96ad97b0213333333", text: "Hello", at: now,
+    });
+  });
+  it("reads the _v2 name of a CS reply", () => {
+    const m = parseTikTokMessage({ eventType: "sessionMessageSent_v2", channelType: "TikTok", channelId: "ch1", waId: "u42", text: "hi" }, now);
+    expect(m).toMatchObject({ direction: "out", senderId: "u42" });
+  });
   it("reads a CS reply as outbound", () => {
     const m = parseTikTokMessage({ eventType: "sessionMessageSent", channelType: "tiktok", userId: "u42", operatorName: "Ain", text: "hi" }, now);
     expect(m).toMatchObject({ direction: "out", senderId: "u42", by: "Ain", channelId: "tiktok" });

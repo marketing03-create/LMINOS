@@ -93,3 +93,45 @@ export async function testWatiApi(
     return { ok: false, error: "Couldn't reach WATI." };
   }
 }
+
+export type WatiTikTokAccount = { id: string; name: string; /** WATI's login to it has run out. */ expired: boolean };
+
+/** The TikTok accounts in a page of WATI's channel list (GET /api/ext/v3/channels). */
+export function tiktokAccountsIn(body: unknown): WatiTikTokAccount[] {
+  const list = (body as { channels?: unknown } | null)?.channels;
+  if (!Array.isArray(list)) return [];
+  return (list as Record<string, unknown>[])
+    .filter((c) => c && typeof c.id === "string" && /^tik\s?tok$/i.test(String(c.channel ?? "")))
+    .map((c) => ({
+      id: c.id as string,
+      name: (String(c.account_name || c.name || "TikTok account").replace(/^@/, "") || "TikTok account").slice(0, 120),
+      expired: c.connection_status === "expired",
+    }));
+}
+
+/** TikTok accounts connected in this WATI login. Needs a token with the channels permission. Never throws. */
+export async function fetchTikTokAccounts(
+  endpoint: string,
+  token: string
+): Promise<{ ok: true; accounts: WatiTikTokAccount[] } | { ok: false; error: string }> {
+  try {
+    const found = new Map<string, WatiTikTokAccount>();
+    // The default channel repeats on every page, so a page with only that is the end.
+    for (let page = 1; page <= 10; page++) {
+      const res = await fetch(`${new URL(endpoint).origin}/api/ext/v3/channels?page_size=100&page_number=${page}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(10_000),
+        cache: "no-store",
+      });
+      if (res.status === 401) return { ok: false, error: "WATI refused the token." };
+      if (res.status === 403) return { ok: false, error: "The WATI token doesn't have the channels permission." };
+      if (!res.ok) return { ok: false, error: `WATI answered ${res.status}.` };
+      const body = (await res.json().catch(() => null)) as { channels?: unknown[] } | null;
+      for (const a of tiktokAccountsIn(body)) found.set(a.id, a);
+      if ((body?.channels?.length ?? 0) < 100) break;
+    }
+    return { ok: true, accounts: [...found.values()] };
+  } catch {
+    return { ok: false, error: "Couldn't reach WATI." };
+  }
+}

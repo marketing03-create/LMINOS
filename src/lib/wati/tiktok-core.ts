@@ -1,13 +1,15 @@
 /**
  * TikTok DMs in WATI webhooks — pure rules, so they're pinned in tests.
  *
- * WATI can connect a TikTok account; its DMs arrive on the same account
- * webhook as WhatsApp. WATI hasn't published that payload yet, so the reader is
- * deliberately tolerant: a body is a TikTok DM when any channel/source field
- * says "tiktok" (or a field is named for TikTok), and the person is whichever
- * TikTok id field is present. Bodies that are neither WhatsApp nor TikTok are
- * kept as SHAPES (field names + value types, never values) — see shapeOf — so
- * the first real DM shows exactly what WATI sends.
+ * What WATI sends (docs.wati.io/reference/message-received, Dec 2026):
+ * `channelType: "TikTok"`, `channelId` = the connected TikTok account, `waId` =
+ * TikTok's id for the sender (not a phone number), and NOT the account's name —
+ * so which host a DM is for comes from the webhook URL (tiktok-connectors.ts).
+ *
+ * The reader stays tolerant of other shapes: a body is a TikTok DM when any
+ * channel/source field says "tiktok" (or a field is named for TikTok). Bodies
+ * that are neither WhatsApp nor TikTok are kept as SHAPES (field names + value
+ * types, never values) — see shapeOf.
  */
 
 export type TikTokMessage = {
@@ -28,7 +30,8 @@ export type TikTokMessage = {
 
 const TEXT_MAX = 500;
 const HINT_FIELDS = ["channelType", "channel", "channelName", "channelSource", "platform", "source", "sourceType", "type"];
-const SENDER_FIELDS = ["tikTokUserId", "tiktokUserId", "tikTokId", "tiktokId", "senderId", "userId", "fromId", "username", "waId"];
+// waId first: it is the documented sender id. A username can change, so it comes last.
+const SENDER_FIELDS = ["waId", "tikTokUserId", "tiktokUserId", "tikTokId", "tiktokId", "senderId", "userId", "fromId", "username"];
 const LABEL_FIELDS = ["channelName", "tikTokUsername", "tiktokUsername", "channelUsername", "accountName", "pageName"];
 
 const str = (v: unknown): string | null => {
@@ -61,7 +64,8 @@ export function parseTikTokMessage(body: unknown, now: Date = new Date()): TikTo
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   const b = body as Record<string, unknown>;
   if (!isTikTok(b)) return null;
-  const eventType = str(b.eventType) ?? "message";
+  // "sessionMessageSent_v2" is the same event as "sessionMessageSent".
+  const eventType = (str(b.eventType) ?? "message").replace(/_v2$/, "");
   const out = OUTBOUND.has(eventType) || (eventType === "message" && b.owner === true);
   if (!out && !INBOUND.has(eventType)) return null;
 

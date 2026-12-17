@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Sheet } from "@/components/mobile/sheet";
 import { refreshEverywhere } from "@/app/actions/refresh-everywhere";
+import { CopyUrl } from "./copy-url";
 import { LeadRouting, fmtPhone } from "./lead-routing";
 import { Label, Panel, Section, Stat, StatusPill, btn, field } from "./ui";
 
@@ -77,7 +78,7 @@ function fmtReply(m: number): string {
   return `${h}h ${Math.round(m % 60)}m`;
 }
 
-async function call(url: string, body: unknown): Promise<{ ok: boolean; error?: string }> {
+export async function call(url: string, body: unknown): Promise<{ ok: boolean; error?: string }> {
   try {
     const res = await fetch(url, {
       method: "POST",
@@ -92,34 +93,6 @@ async function call(url: string, body: unknown): Promise<{ ok: boolean; error?: 
   } catch {
     return { ok: false, error: "Check your connection and try again." };
   }
-}
-
-/**
- * Copy with the same fallback as the user invite: clipboard is refused in
- * several in-app webviews, so on failure select the text for a manual copy.
- */
-function useCopy() {
-  // The element to select on failure, held in state (a callback ref sets it).
-  const [el, setRef] = useState<HTMLElement | null>(null);
-  const [state, setState] = useState<"yes" | "failed" | null>(null);
-  async function copy(text: string) {
-    try {
-      if (!navigator.clipboard) throw new Error("clipboard unavailable");
-      await navigator.clipboard.writeText(text);
-      setState("yes");
-      setTimeout(() => setState(null), 2000);
-    } catch {
-      setState("failed");
-      if (el) {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        const sel = window.getSelection();
-        sel?.removeAllRanges();
-        sel?.addRange(range);
-      }
-    }
-  }
-  return { setRef, state, copy };
 }
 
 export function WatiConnections({
@@ -197,7 +170,6 @@ function AccountCard({
   handles: HandleLinkView[];
   onEdit: () => void;
 }) {
-  const { setRef: urlRef, state: urlState, copy: copyUrl } = useCopy();
   const [test, setTest] = useState<{ busy: boolean; msg: string | null; ok: boolean }>({
     busy: false,
     msg: null,
@@ -245,21 +217,7 @@ function AccountCard({
       </dl>
 
       <div className="flex-1 space-y-4 px-4 py-4">
-        <div>
-          <Label>Webhook URL</Label>
-          <div className="flex gap-2">
-            <div
-              ref={urlRef}
-              title={c.webhookUrl}
-              className="flex h-11 min-w-0 flex-1 items-center overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50 px-3 font-mono text-xs text-zinc-700 select-all dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300 lg:h-9"
-            >
-              <span className="truncate">{c.webhookUrl}</span>
-            </div>
-            <button type="button" onClick={() => copyUrl(c.webhookUrl)} className={btn.primary}>
-              {urlState === "yes" ? "Copied ✓" : urlState === "failed" ? "Select" : "Copy"}
-            </button>
-          </div>
-        </div>
+        <CopyUrl url={c.webhookUrl} />
 
         <div>
           <Label>API</Label>

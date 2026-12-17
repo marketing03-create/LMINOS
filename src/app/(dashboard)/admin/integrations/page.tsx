@@ -11,7 +11,7 @@ import { requireAdminPage } from "@/lib/auth/page-guard";
 import { DriveSetup, type DriveHandleView } from "./drive-setup";
 import { Panel, Section, StatusPill, type Tone } from "./ui";
 import { SheetReports, type SheetReportView } from "./sheet-reports";
-import { TikTokDms, type DmChannelView } from "./tiktok-dms";
+import { TikTokDms, type DmChannelView, type DmConnectorView } from "./tiktok-dms";
 import { sheetFormula } from "@/lib/reports/daily-core";
 
 /**
@@ -245,19 +245,46 @@ async function loadReports(): Promise<
   }
 }
 
-/** TikTok DM channels (WATI's TikTok connection). Null = couldn't load (e.g. before migration 0049). */
-async function loadDms(): Promise<{ channels: DmChannelView[]; handles: { id: string; handle: string }[] } | null> {
+type DmConnectorRow = Omit<DmConnectorView, "webhookUrl"> & { webhookKey: string };
+
+/** TikTok DM connectors, and any other TikTok channel WATI has sent DMs from. Null = couldn't load (e.g. before migration 0050). */
+async function loadDms(): Promise<{
+  connectors: DmConnectorRow[];
+  channels: DmChannelView[];
+  handles: { id: string; handle: string }[];
+} | null> {
   try {
     const { db } = await import("@/db/client");
     const { tiktokAccounts } = await import("@/db/schema");
     const { tiktokDmChannelList } = await import("@/lib/wati/tiktok");
+    const { tiktokConnectorList } = await import("@/lib/wati/tiktok-connectors");
     const now = Date.now();
-    const [rows, handles] = await Promise.all([
+    const [connectors, rows, handles] = await Promise.all([
+      tiktokConnectorList(),
       tiktokDmChannelList(),
-      db.select({ id: tiktokAccounts.id, handle: tiktokAccounts.handle }).from(tiktokAccounts).orderBy(tiktokAccounts.handle),
+      db
+        .select({ id: tiktokAccounts.id, handle: tiktokAccounts.handle })
+        .from(tiktokAccounts)
+        .where(eq(tiktokAccounts.isActive, true))
+        .orderBy(tiktokAccounts.handle),
     ]);
+    // A channel already shown as a connector's card isn't listed twice.
+    const carded = new Set(connectors.map((c) => `${c.connectionId}|${c.channelId}|${c.accountId}`));
     return {
-      channels: rows.map((r) => ({
+      connectors: connectors.map((c) => ({
+        id: c.id,
+        accountId: c.accountId,
+        handle: c.handle,
+        connectionName: c.connectionName,
+        webhookKey: c.webhookKey,
+        isActive: c.isActive,
+        lastEventAgo: c.lastEventAt ? ago(now - c.lastEventAt.getTime()) : null,
+        lastDmAgo: c.lastDmAt ? ago(now - c.lastDmAt.getTime()) : null,
+        dmsToday: c.dmsToday,
+        newToday: c.newToday,
+        waiting: c.waiting,
+      })),
+      channels: rows.filter((r) => !carded.has(`${r.connectionId}|${r.channelId}|${r.accountId}`)).map((r) => ({
         id: r.id,
         connectionName: r.connectionName,
         label: r.label ?? r.handle,
@@ -319,6 +346,9 @@ export default async function IntegrationsPage() {
   const watiTotal = watiViews?.length ?? 0;
   const watiConnected = watiViews?.filter((c) => c.isActive && c.lastEventAt).length ?? 0;
   const watiQuiet = watiViews?.some((c) => c.isActive && (c.lastCustomerHours === null || c.lastCustomerHours > 24)) ?? false;
+  const dmTotal = (dms?.connectors.length ?? 0) + (dms?.channels.length ?? 0);
+  const dmConnected =
+    (dms?.connectors.filter((c) => c.isActive && c.lastEventAgo).length ?? 0) + (dms?.channels.filter((c) => c.accountId).length ?? 0);
   const tiles: { href: string; name: string; tone: Tone; status: string }[] = [
     ...(watiViews
       ? [
@@ -335,11 +365,8 @@ export default async function IntegrationsPage() {
           {
             href: "#tiktok-dms",
             name: "TikTok DMs",
-            tone: (dms.channels.length === 0 ? "off" : dms.channels.some((c) => !c.accountId) ? "warn" : "ok") as Tone,
-            status:
-              dms.channels.length === 0
-                ? "Not connected"
-                : `${dms.channels.filter((c) => c.accountId).length} of ${dms.channels.length} linked`,
+            tone: (dmTotal === 0 ? "off" : dmConnected < dmTotal ? "warn" : "ok") as Tone,
+            status: dmTotal === 0 ? "Not connected" : `${dmConnected} of ${dmTotal} connected`,
           },
         ]
       : []),
@@ -410,7 +437,17 @@ export default async function IntegrationsPage() {
           <WatiConnections connections={watiViews} handles={wati.handles} yesterday={wati.yesterday} />
         )}
 
-        {dms && <TikTokDms channels={dms.channels} handles={dms.handles} />}
+        {dms && (
+          <TikTokDms
+            connectors={dms.connectors.map(({ webhookKey, ...c }) => ({
+              ...c,
+              webhookUrl: `${proto}://${host}/api/webhooks/tiktok/${webhookKey}`,
+            }))}
+            channels={dms.channels}
+            handles={dms.handles}
+            watiAccounts={(watiViews ?? []).filter((w) => w.isActive).map((w) => ({ id: w.id, name: w.name }))}
+          />
+        )}
 
         {drive && <DriveSetup email={drive.email} handles={drive.handles} />}
 
