@@ -353,9 +353,13 @@ export async function tiktokDmChats(f: {
     .limit(1000);
 
   const rows: DmChatRow[] = [];
+  const seen = new Set<string>(); // one person via two webhooks is one chat
   for (const d of days) {
     const ch = channels.find((x) => x.connectionId === d.c.connectionId && x.channelId === d.c.channelId);
     if (!ch) continue;
+    const person = `${ch.accountId ?? d.c.channelId}|${d.c.senderId}|${d.day}`;
+    if (seen.has(person)) continue;
+    seen.add(person);
     const isNew = chatDay(d.c.firstMessageAt) === d.day;
     const waiting = d.c.latestMessageFrom === "customer";
     if (f.only === "new" && !isNew) continue;

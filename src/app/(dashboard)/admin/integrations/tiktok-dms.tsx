@@ -149,7 +149,7 @@ function ConnectorCard({ c, onEdit }: { c: DmConnectorView; onEdit: () => void }
       <div className="flex items-center justify-between gap-3 border-t border-zinc-100 px-4 py-1.5 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
         <span className="truncate">{c.connectionName}</span>
         <Link
-          href={`/admin/whatsapp?ch=tiktok&streamer=${c.accountId}`}
+          href={`/admin/whatsapp?ch=tiktok&view=chats&streamer=${c.accountId}`}
           className="inline-flex min-h-9 shrink-0 items-center text-sm font-medium text-blue-600 dark:text-blue-400"
         >
           Chats ›

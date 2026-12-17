@@ -73,51 +73,54 @@ export function LogFilters({
         ))}
       </select>
 
-      <form
-        role="search"
-        onSubmit={(e) => {
-          e.preventDefault();
-          go({ q: search.replace(/\D/g, "").slice(0, 15) });
-        }}
-        className="relative sm:w-56"
-      >
-        <label className="sr-only" htmlFor="wa-q">
-          Search phone number
-        </label>
-        <input
-          id="wa-q"
-          type="search"
-          inputMode="numeric"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search phone number"
-          className={`${FIELD} w-full pr-10 tabular-nums`}
-        />
-        {q ? (
-          <button
-            type="button"
-            onClick={() => {
-              setSearch("");
-              go({ q: "" });
-            }}
-            aria-label="Clear search"
-            className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-zinc-400 active:text-zinc-600"
-          >
-            ✕
-          </button>
-        ) : (
-          <button
-            type="submit"
-            aria-label="Search"
-            className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-zinc-400 active:text-zinc-600"
-          >
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4" aria-hidden="true">
-              <circle cx="9" cy="9" r="6" />
-              <path d="m14 14 4 4" strokeLinecap="round" />
-            </svg>
-          </button>
-        )}
-      </form>
+      {/* A TikTok DM has no phone number to search. */}
+      {keep.ch !== "tiktok" && (
+        <form
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            go({ q: search.replace(/\D/g, "").slice(0, 15) });
+          }}
+          className="relative sm:w-56"
+        >
+          <label className="sr-only" htmlFor="wa-q">
+            Search phone number
+          </label>
+          <input
+            id="wa-q"
+            type="search"
+            inputMode="numeric"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search phone number"
+            className={`${FIELD} w-full pr-10 tabular-nums`}
+          />
+          {q ? (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                go({ q: "" });
+              }}
+              aria-label="Clear search"
+              className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-zinc-400 active:text-zinc-600"
+            >
+              ✕
+            </button>
+          ) : (
+            <button
+              type="submit"
+              aria-label="Search"
+              className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-zinc-400 active:text-zinc-600"
+            >
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4" aria-hidden="true">
+                <circle cx="9" cy="9" r="6" />
+                <path d="m14 14 4 4" strokeLinecap="round" />
+              </svg>
+            </button>
+          )}
+        </form>
+      )}
     </div>
   );
 }
