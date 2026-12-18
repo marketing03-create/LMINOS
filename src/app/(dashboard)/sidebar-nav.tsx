@@ -9,7 +9,6 @@ const OPERATIONS = [
   { href: "/admin/analytics", label: "Analytics" },
   { href: "/admin/sales", label: "Sales" },
   { href: "/tiktok-live", label: "TikTok Live" },
-  { href: "/tiktok-live/customers", label: "Customers" },
 ];
 
 const ADMIN = [
@@ -23,7 +22,6 @@ const ADMIN = [
 const STREAMER = [
   { href: "/tiktok-live", label: "My TikTok Live" },
   { href: "/tiktok-live/import", label: "Upload results" },
-  { href: "/tiktok-live/customers", label: "Customers" },
 ];
 
 /**
