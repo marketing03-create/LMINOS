@@ -68,6 +68,39 @@ export function Panel({ className = "", children }: { className?: string; childr
   );
 }
 
+/** The top of one channel's block inside a streamer's card: mark, name, status, one action. */
+export function BlockHead({
+  mark,
+  title,
+  sub,
+  action,
+  children,
+}: {
+  mark: React.ReactNode;
+  title: string;
+  /** Small text after the title, e.g. the WATI account. */
+  sub?: string;
+  action?: React.ReactNode;
+  /** Status pills. */
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <div className="flex min-w-0 items-start gap-2.5">
+        {mark}
+        <div className="min-w-0">
+          <h4 className="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold">
+            {title}
+            {sub && <span className="break-words text-xs font-normal text-zinc-500 dark:text-zinc-400">{sub}</span>}
+          </h4>
+          {children && <div className="mt-1 flex flex-wrap items-center gap-1.5">{children}</div>}
+        </div>
+      </div>
+      {action}
+    </div>
+  );
+}
+
 /** Small uppercase label above a group inside a panel. */
 export function Label({ children }: { children: React.ReactNode }) {
   return (

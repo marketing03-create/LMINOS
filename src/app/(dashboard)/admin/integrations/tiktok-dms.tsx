@@ -1,19 +1,18 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { refreshEverywhere } from "@/app/actions/refresh-everywhere";
 import { TikTokMark } from "@/components/channel-mark";
-import { Sheet } from "@/components/mobile/sheet";
 import { CopyUrl } from "./copy-url";
-import { Label, Panel, Section, Stat, StatusPill, btn, field } from "./ui";
+import { Setup } from "./setup";
+import { BlockHead, Label, Panel, Stat, StatusPill, btn, field } from "./ui";
 import { call } from "./wati-connections";
 
 /**
- * TikTok DMs through WATI: one card per TikTok account, each with its own
- * webhook URL (WATI's TikTok webhook doesn't name the account, so the URL says
- * whose DMs they are). Below the cards: any other TikTok channel WATI has sent
- * DMs from, waiting to be linked to a handle.
+ * TikTok DMs through WATI: one block per streamer, each with its own webhook
+ * URL (WATI's TikTok webhook doesn't name the account, so the URL says whose
+ * DMs they are). Placed by streamer-cards.tsx, which also lists any other
+ * TikTok channel WATI has sent DMs from, waiting to be linked to a handle.
  */
 
 export type DmConnectorView = {
@@ -42,97 +41,46 @@ export type DmChannelView = {
 };
 
 type Handle = { id: string; handle: string };
-type WatiAccount = { id: string; name: string };
 
-export function TikTokDms({
-  connectors,
-  channels,
-  handles,
-  watiAccounts,
+/** A streamer's TikTok DMs: status, today's counts, and the webhook URL for WATI. */
+export function ConnectorBlock({
+  c,
+  onEdit,
+  children,
 }: {
-  connectors: DmConnectorView[];
-  channels: DmChannelView[];
-  handles: Handle[];
-  watiAccounts: WatiAccount[];
+  c: DmConnectorView;
+  onEdit: () => void;
+  /** Shown between the counts and the setup. */
+  children?: React.ReactNode;
 }) {
-  const [open, setOpen] = useState<DmConnectorView | "new" | null>(null);
-  const taken = new Set(connectors.map((c) => c.accountId));
-  const free = handles.filter((h) => !taken.has(h.id));
-  const canAdd = free.length > 0 && watiAccounts.length > 0;
-
-  return (
-    <Section
-      id="tiktok-dms"
-      title="TikTok DMs"
-      meta={connectors.length ? `${connectors.length} account${connectors.length === 1 ? "" : "s"}` : undefined}
-      action={
-        canAdd ? (
-          <button type="button" onClick={() => setOpen("new")} className={btn.secondary}>
-            + Add account
-          </button>
-        ) : undefined
-      }
-    >
-      <div className="space-y-4">
-        {connectors.length > 0 ? (
-          <div className="grid gap-4 xl:grid-cols-2">
-            {connectors.map((c) => (
-              <ConnectorCard key={c.id} c={c} onEdit={() => setOpen(c)} />
-            ))}
-          </div>
-        ) : (
-          channels.length === 0 && (
-            <button
-              type="button"
-              onClick={() => setOpen("new")}
-              disabled={!canAdd}
-              className="flex min-h-16 w-full items-center justify-center rounded-xl border border-dashed border-zinc-300 px-4 text-sm text-zinc-500 active:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-400 dark:active:bg-zinc-900"
-            >
-              No TikTok account connected
-            </button>
-          )
-        )}
-        {channels.length > 0 && <OtherChannels channels={channels} handles={handles} />}
-        {watiAccounts.length > 0 && <InWati connectors={connectors} />}
-      </div>
-
-      <Sheet open={open !== null} onClose={() => setOpen(null)} title={open === "new" ? "Add TikTok account" : open ? `@${open.handle}` : ""}>
-        {open === "new" && <AddForm handles={free} watiAccounts={watiAccounts} onDone={() => setOpen(null)} />}
-        {open !== null && open !== "new" && <EditForm key={open.id} c={open} onDone={() => setOpen(null)} />}
-      </Sheet>
-    </Section>
-  );
-}
-
-function ConnectorCard({ c, onEdit }: { c: DmConnectorView; onEdit: () => void }) {
   const state = !c.isActive ? "off" : c.lastEventAgo ? "connected" : "waiting";
   return (
-    <Panel className="flex min-w-0 flex-col">
-      <div className="flex items-start justify-between gap-3 border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
-        <div className="flex min-w-0 items-start gap-3">
-          <TikTokMark />
-          <div className="min-w-0">
-            <div className="break-words font-semibold">@{c.handle}</div>
-            <div className="mt-1">
-              <StatusPill tone={state === "connected" ? "ok" : state === "waiting" ? "warn" : "off"}>
-                {state === "connected" ? `Connected · ${c.lastEventAgo}` : state === "waiting" ? "Waiting for WATI" : "Off"}
-              </StatusPill>
-            </div>
-          </div>
-        </div>
-        <button type="button" onClick={onEdit} aria-label={`Edit @${c.handle}`} className={btn.secondary}>
-          Edit
-        </button>
-      </div>
+    <div className="space-y-4">
+      <BlockHead
+        mark={<TikTokMark className="h-7 w-7" />}
+        title="TikTok DM"
+        sub={c.connectionName}
+        action={
+          <button type="button" onClick={onEdit} aria-label={`Edit TikTok DM for @${c.handle}`} className={btn.secondary}>
+            Edit
+          </button>
+        }
+      >
+        <StatusPill tone={state === "connected" ? "ok" : state === "waiting" ? "warn" : "off"}>
+          {state === "connected" ? `Connected · ${c.lastEventAgo}` : state === "waiting" ? "Waiting for WATI" : "Off"}
+        </StatusPill>
+      </BlockHead>
 
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-b border-zinc-100 px-4 py-3 dark:border-zinc-800 sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
         <Stat label="DMs today" value={c.dmsToday} />
         <Stat label="New today" value={c.newToday} />
         <Stat label="No reply yet" value={c.waiting} tone={c.waiting > 0 ? "warn" : undefined} />
         <Stat label="Last DM" value={c.lastDmAgo ?? "None yet"} />
       </dl>
 
-      <div className="flex-1 space-y-4 px-4 py-4">
+      {children}
+
+      <Setup open={state === "waiting"}>
         <CopyUrl url={c.webhookUrl} />
         {state === "waiting" && (
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
@@ -144,24 +92,27 @@ function ConnectorCard({ c, onEdit }: { c: DmConnectorView; onEdit: () => void }
             <dd>Message Received, Session Message Sent</dd>
           </dl>
         )}
-      </div>
-
-      <div className="flex items-center justify-between gap-3 border-t border-zinc-100 px-4 py-1.5 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
-        <span className="truncate">{c.connectionName}</span>
-        <Link
-          href={`/admin/whatsapp?ch=tiktok&view=chats&streamer=${c.accountId}`}
-          className="inline-flex min-h-9 shrink-0 items-center text-sm font-medium text-blue-600 dark:text-blue-400"
-        >
-          Chats ›
-        </Link>
-      </div>
-    </Panel>
+      </Setup>
+    </div>
   );
 }
 
-function AddForm({ handles, watiAccounts, onDone }: { handles: Handle[]; watiAccounts: WatiAccount[]; onDone: () => void }) {
-  const [accountId, setAccountId] = useState("");
-  const [connectionId, setConnectionId] = useState(watiAccounts[0]?.id ?? "");
+/** Connect one streamer's TikTok DMs: which WATI account their TikTok is connected in. */
+export function AddForm({
+  handle,
+  watiAccounts,
+  suggested,
+  onDone,
+}: {
+  handle: { accountId: string; handle: string };
+  watiAccounts: { id: string; name: string }[];
+  /** The WATI account their WhatsApp is on. */
+  suggested: string | null;
+  onDone: () => void;
+}) {
+  const [connectionId, setConnectionId] = useState(
+    watiAccounts.find((w) => w.id === suggested)?.id ?? watiAccounts[0]?.id ?? ""
+  );
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -169,7 +120,7 @@ function AddForm({ handles, watiAccounts, onDone }: { handles: Handle[]; watiAcc
     e.preventDefault();
     setBusy(true);
     setErr(null);
-    const r = await call("/api/admin/wati/tiktok-connectors", { accountId, connectionId });
+    const r = await call("/api/admin/wati/tiktok-connectors", { accountId: handle.accountId, connectionId });
     if (!r.ok) {
       setErr(r.error ?? "Couldn't save.");
       setBusy(false);
@@ -181,19 +132,6 @@ function AddForm({ handles, watiAccounts, onDone }: { handles: Handle[]; watiAcc
 
   return (
     <form onSubmit={save} className="space-y-4 pb-2">
-      <div>
-        <label htmlFor="dm-handle">
-          <Label>TikTok account</Label>
-        </label>
-        <select id="dm-handle" value={accountId} onChange={(e) => setAccountId(e.target.value)} required className={field}>
-          <option value="">Choose</option>
-          {handles.map((h) => (
-            <option key={h.id} value={h.id}>
-              @{h.handle}
-            </option>
-          ))}
-        </select>
-      </div>
       <div>
         <label htmlFor="dm-wati">
           <Label>WATI account</Label>
@@ -211,14 +149,14 @@ function AddForm({ handles, watiAccounts, onDone }: { handles: Handle[]; watiAcc
           {err}
         </p>
       )}
-      <button type="submit" disabled={busy || !accountId || !connectionId} className={`${btn.primary} w-full`}>
-        {busy ? "Adding…" : "Add"}
+      <button type="submit" disabled={busy || !connectionId} className={`${btn.primary} w-full`}>
+        {busy ? "Connecting…" : "Connect"}
       </button>
     </form>
   );
 }
 
-function EditForm({ c, onDone }: { c: DmConnectorView; onDone: () => void }) {
+export function EditForm({ c, onDone }: { c: DmConnectorView; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [confirmRotate, setConfirmRotate] = useState(false);
@@ -268,7 +206,7 @@ function EditForm({ c, onDone }: { c: DmConnectorView; onDone: () => void }) {
 }
 
 /** Ask WATI which TikTok accounts are connected there now, and whether each has a card here. */
-function InWati({ connectors }: { connectors: DmConnectorView[] }) {
+export function InWati({ connectors }: { connectors: DmConnectorView[] }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [found, setFound] = useState<{ id: string; name: string; expired: boolean }[] | null>(null);
@@ -330,7 +268,7 @@ function InWati({ connectors }: { connectors: DmConnectorView[] }) {
 }
 
 /** TikTok channels without their own card: pick the handle their DMs count for. */
-function OtherChannels({ channels, handles }: { channels: DmChannelView[]; handles: Handle[] }) {
+export function OtherChannels({ channels, handles }: { channels: DmChannelView[]; handles: Handle[] }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 

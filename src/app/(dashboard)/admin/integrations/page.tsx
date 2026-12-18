@@ -2,16 +2,13 @@ import { headers } from "next/headers";
 import { eq, isNotNull, sql } from "drizzle-orm";
 import { SyncNowButton } from "./sync-now-button";
 import { TelegramLinkButton } from "./telegram-link-button";
-import {
-  WatiConnections,
-  type HandleLinkView,
-  type WatiConnectionView,
-} from "./wati-connections";
+import type { HandleLinkView, WatiConnectionView } from "./wati-connections";
+import { StreamerCards } from "./streamer-cards";
 import { requireAdminPage } from "@/lib/auth/page-guard";
 import { DriveSetup, type DriveHandleView } from "./drive-setup";
 import { Panel, Section, StatusPill, type Tone } from "./ui";
-import { SheetReports, type SheetReportView } from "./sheet-reports";
-import { TikTokDms, type DmChannelView, type DmConnectorView } from "./tiktok-dms";
+import type { SheetReportView } from "./sheet-reports";
+import type { DmChannelView, DmConnectorView } from "./tiktok-dms";
 import { sheetFormula } from "@/lib/reports/daily-core";
 
 /**
@@ -251,22 +248,14 @@ type DmConnectorRow = Omit<DmConnectorView, "webhookUrl"> & { webhookKey: string
 async function loadDms(): Promise<{
   connectors: DmConnectorRow[];
   channels: DmChannelView[];
-  handles: { id: string; handle: string }[];
 } | null> {
   try {
-    const { db } = await import("@/db/client");
-    const { tiktokAccounts } = await import("@/db/schema");
     const { tiktokDmChannelList } = await import("@/lib/wati/tiktok");
     const { tiktokConnectorList } = await import("@/lib/wati/tiktok-connectors");
     const now = Date.now();
-    const [connectors, rows, handles] = await Promise.all([
+    const [connectors, rows] = await Promise.all([
       tiktokConnectorList(),
       tiktokDmChannelList(),
-      db
-        .select({ id: tiktokAccounts.id, handle: tiktokAccounts.handle })
-        .from(tiktokAccounts)
-        .where(eq(tiktokAccounts.isActive, true))
-        .orderBy(tiktokAccounts.handle),
     ]);
     // A channel already shown as a connector's card isn't listed twice.
     const carded = new Set(connectors.map((c) => `${c.connectionId}|${c.channelId}|${c.accountId}`));
@@ -293,7 +282,6 @@ async function loadDms(): Promise<{
         lastSeenAgo: ago(now - r.lastSeenAt.getTime()),
         dmsToday: r.dmsToday,
       })),
-      handles,
     };
   } catch (err) {
     console.error("[integrations] TikTok DMs load failed:", err instanceof Error ? err.name : "error");
@@ -353,7 +341,7 @@ export default async function IntegrationsPage() {
     ...(watiViews
       ? [
           {
-            href: "#whatsapp",
+            href: "#streamers",
             name: "WhatsApp (WATI)",
             tone: (watiTotal === 0 ? "warn" : watiQuiet ? "warn" : "ok") as Tone,
             status: watiTotal === 0 ? "No account" : `${watiConnected} of ${watiTotal} connected`,
@@ -363,7 +351,7 @@ export default async function IntegrationsPage() {
     ...(dms
       ? [
           {
-            href: "#tiktok-dms",
+            href: "#streamers",
             name: "TikTok DMs",
             tone: (dmTotal === 0 ? "off" : dmConnected < dmTotal ? "warn" : "ok") as Tone,
             status: dmTotal === 0 ? "Not connected" : `${dmConnected} of ${dmTotal} connected`,
@@ -383,7 +371,7 @@ export default async function IntegrationsPage() {
     ...(sheetReports
       ? [
           {
-            href: "#sheets",
+            href: "#streamers",
             name: "Google Sheets",
             tone: (sheetReports.some((r) => r.formula) ? "ok" : "off") as Tone,
             status: `${sheetReports.filter((r) => r.formula).length} report${sheetReports.filter((r) => r.formula).length === 1 ? "" : "s"}`,
@@ -433,25 +421,28 @@ export default async function IntegrationsPage() {
       </nav>
 
       <div className="space-y-12">
-        {watiViews && wati && (
-          <WatiConnections connections={watiViews} handles={wati.handles} yesterday={wati.yesterday} />
-        )}
-
-        {dms && (
-          <TikTokDms
-            connectors={dms.connectors.map(({ webhookKey, ...c }) => ({
-              ...c,
-              webhookUrl: `${proto}://${host}/api/webhooks/tiktok/${webhookKey}`,
-            }))}
-            channels={dms.channels}
-            handles={dms.handles}
-            watiAccounts={(watiViews ?? []).filter((w) => w.isActive).map((w) => ({ id: w.id, name: w.name }))}
+        {watiViews && wati ? (
+          <StreamerCards
+            connections={watiViews}
+            handles={wati.handles}
+            yesterday={wati.yesterday}
+            connectors={
+              dms?.connectors.map(({ webhookKey, ...c }) => ({
+                ...c,
+                webhookUrl: `${proto}://${host}/api/webhooks/tiktok/${webhookKey}`,
+              })) ?? null
+            }
+            channels={dms?.channels ?? []}
+            sheets={sheetReports}
+            drives={drive?.email ? drive.handles : null}
           />
+        ) : (
+          <Section id="streamers" title="Live streamers">
+            <StatusPill tone="bad">Couldn&apos;t load</StatusPill>
+          </Section>
         )}
 
-        {drive && <DriveSetup email={drive.email} handles={drive.handles} />}
-
-        {sheetReports && <SheetReports reports={sheetReports} />}
+        {drive && <DriveSetup email={drive.email} />}
 
         <Section id="services" title="Services">
           <Panel>
