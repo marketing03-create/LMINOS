@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useState } from "react";
 import { TikTokMark, WhatsAppMark } from "@/components/channel-mark";
 import { Sheet } from "@/components/mobile/sheet";
-import { DriveBlock, type DriveHandleView } from "./drive-setup";
 import { NumberChips, RoutingForm } from "./lead-routing";
 import { SheetBlock, type SheetReportView } from "./sheet-reports";
 import {
@@ -27,7 +26,7 @@ import {
 
 /**
  * One card per live streamer with everything connected for them: WhatsApp (their
- * WATI account and numbers), TikTok DMs, Google Sheet and Google Drive. Below:
+ * WATI account and numbers), TikTok DMs and Google Sheet. Below:
  * WATI accounts and TikTok channels that belong to no streamer yet.
  */
 
@@ -59,7 +58,6 @@ export function StreamerCards({
   connectors,
   channels,
   sheets,
-  drives,
 }: {
   connections: WatiConnectionView[];
   handles: HandleLinkView[];
@@ -69,8 +67,6 @@ export function StreamerCards({
   connectors: DmConnectorView[] | null;
   channels: DmChannelView[];
   sheets: SheetReportView[] | null;
-  /** Null = Google Drive isn't connected. */
-  drives: DriveHandleView[] | null;
 }) {
   const [open, setOpen] = useState<Open | null>(null);
   const close = () => setOpen(null);
@@ -102,7 +98,6 @@ export function StreamerCards({
             connections={connections}
             connector={connectors === null ? undefined : (connectors.find((c) => c.accountId === h.accountId) ?? null)}
             sheet={sheets?.find((s) => s.accountId === h.accountId)}
-            drive={drives?.find((d) => d.accountId === h.accountId)}
             onOpen={setOpen}
           />
         ))}
@@ -156,7 +151,6 @@ function StreamerCard({
   connections,
   connector,
   sheet,
-  drive,
   onOpen,
 }: {
   h: HandleLinkView;
@@ -167,7 +161,6 @@ function StreamerCard({
   /** Null = not connected; undefined = couldn't load. */
   connector: DmConnectorView | null | undefined;
   sheet: SheetReportView | undefined;
-  drive: DriveHandleView | undefined;
   onOpen: (o: Open) => void;
 }) {
   const [shown, setShown] = useState(setUp);
@@ -286,11 +279,6 @@ function StreamerCard({
             {sheet && (
               <div className="p-4">
                 <SheetBlock r={sheet} />
-              </div>
-            )}
-            {drive && (
-              <div className="p-4">
-                <DriveBlock h={drive} />
               </div>
             )}
           </div>

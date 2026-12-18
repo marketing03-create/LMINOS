@@ -5,7 +5,6 @@ import { TelegramLinkButton } from "./telegram-link-button";
 import type { HandleLinkView, WatiConnectionView } from "./wati-connections";
 import { StreamerCards } from "./streamer-cards";
 import { requireAdminPage } from "@/lib/auth/page-guard";
-import { DriveSetup, type DriveHandleView } from "./drive-setup";
 import { Panel, Section, StatusPill, type Tone } from "./ui";
 import type { SheetReportView } from "./sheet-reports";
 import type { DmChannelView, DmConnectorView } from "./tiktok-dms";
@@ -186,33 +185,6 @@ async function loadWati(): Promise<WatiData | null> {
   }
 }
 
-/**
- * The Google Drive card: the saved service account's email (never the key) and
- * each active handle's Shared Drive. Null = hide it (tables not migrated yet).
- */
-async function loadDrive(): Promise<{ email: string | null; handles: DriveHandleView[] } | null> {
-  try {
-    const { db } = await import("@/db/client");
-    const { driveSettings, tiktokAccounts, tiktokDriveLinks } = await import("@/db/schema");
-    const setting = await db.select({ email: driveSettings.clientEmail }).from(driveSettings).limit(1);
-    const handles = await db
-      .select({
-        accountId: tiktokAccounts.id,
-        handle: tiktokAccounts.handle,
-        sharedDriveId: tiktokDriveLinks.sharedDriveId,
-        sharedDriveName: tiktokDriveLinks.sharedDriveName,
-      })
-      .from(tiktokAccounts)
-      .leftJoin(tiktokDriveLinks, eq(tiktokDriveLinks.accountId, tiktokAccounts.id))
-      .where(eq(tiktokAccounts.isActive, true))
-      .orderBy(tiktokAccounts.handle);
-    return { email: setting[0]?.email ?? null, handles };
-  } catch (err) {
-    console.error("[integrations] Drive load failed:", err);
-    return null;
-  }
-}
-
 /** Each active handle's Google Sheet link (key + last pull). Null = hide the card. */
 async function loadReports(): Promise<
   { accountId: string; handle: string; key: string | null; lastFetchedAgo: string | null }[] | null
@@ -293,7 +265,6 @@ export default async function IntegrationsPage() {
   // Page-level role check: the layout's check can be skipped (see page-guard.ts).
   await requireAdminPage();
   const [{ pairedUsers, error }, wati] = await Promise.all([load(), loadWati()]);
-  const drive = await loadDrive();
   const reportRows = await loadReports();
   const dms = await loadDms();
   // The webhook URL WATI must call, on whatever host this page is served from.
@@ -358,16 +329,6 @@ export default async function IntegrationsPage() {
           },
         ]
       : []),
-    ...(drive
-      ? [
-          {
-            href: "#drive",
-            name: "Google Drive",
-            tone: (drive.email ? "ok" : "warn") as Tone,
-            status: drive.email ? "Connected" : "Not connected",
-          },
-        ]
-      : []),
     ...(sheetReports
       ? [
           {
@@ -405,7 +366,7 @@ export default async function IntegrationsPage() {
         </div>
       )}
 
-      <nav aria-label="Services" className="mb-10 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-7">
+      <nav aria-label="Services" className="mb-10 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {tiles.map((t) => (
           <a
             key={t.name}
@@ -434,15 +395,12 @@ export default async function IntegrationsPage() {
             }
             channels={dms?.channels ?? []}
             sheets={sheetReports}
-            drives={drive?.email ? drive.handles : null}
           />
         ) : (
           <Section id="streamers" title="Live streamers">
             <StatusPill tone="bad">Couldn&apos;t load</StatusPill>
           </Section>
         )}
-
-        {drive && <DriveSetup email={drive.email} />}
 
         <Section id="services" title="Services">
           <Panel>
