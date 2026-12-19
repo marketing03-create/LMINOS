@@ -27,11 +27,19 @@ import { shapeOf, shapeSignature, type TikTokMessage } from "./tiktok-core";
 
 const norm = (h: string) => h.trim().replace(/^@/, "").toLowerCase();
 
-/** Save one TikTok DM (in or out). Idempotent: WATI retries change nothing but times. */
-export async function recordTikTokMessage(connectionId: string, m: TikTokMessage, now = new Date()): Promise<void> {
-  // The channel, linked to the handle WATI names (when it names one we have).
-  let accountId: string | null = null;
-  if (m.channelLabel) {
+/**
+ * Save one TikTok DM (in or out). Idempotent: WATI retries change nothing but
+ * times. `handleId` = the handle whose own webhook URL it came in on, if any.
+ */
+export async function recordTikTokMessage(
+  connectionId: string,
+  m: TikTokMessage,
+  now = new Date(),
+  handleId: string | null = null
+): Promise<void> {
+  // The channel, linked to that handle — else to the one WATI names (when it names one we have).
+  let accountId: string | null = handleId;
+  if (!accountId && m.channelLabel) {
     const [acct] = await db
       .select({ id: tiktokAccounts.id })
       .from(tiktokAccounts)
@@ -197,6 +205,7 @@ export async function tiktokDmsForLives(liveIds: string[]): Promise<Map<string, 
     .select({
       connectionId: tiktokDmContacts.connectionId,
       channelId: tiktokDmContacts.channelId,
+      senderId: tiktokDmContacts.senderId,
       firstMessageAt: tiktokDmContacts.firstMessageAt,
     })
     .from(tiktokDmContacts)
@@ -211,13 +220,18 @@ export async function tiktokDmsForLives(liveIds: string[]): Promise<Map<string, 
     const mine = channels.filter((c) => c.accountId === w.accountId);
     // The channel wasn't connected while this live's window was open.
     if (!mine.some((c) => c.firstSeenAt.getTime() <= w.closes)) continue;
-    const n = contacts.filter(
-      (c) =>
-        mine.some((ch) => ch.connectionId === c.connectionId && ch.channelId === c.channelId) &&
-        c.firstMessageAt.getTime() >= w.start &&
-        c.firstMessageAt.getTime() < w.closes
-    ).length;
-    out.set(id, n);
+    // By person: the same DM can arrive through two WATI webhooks.
+    const people = new Set(
+      contacts
+        .filter(
+          (c) =>
+            mine.some((ch) => ch.connectionId === c.connectionId && ch.channelId === c.channelId) &&
+            c.firstMessageAt.getTime() >= w.start &&
+            c.firstMessageAt.getTime() < w.closes
+        )
+        .map((c) => c.senderId)
+    );
+    out.set(id, people.size);
   }
   return out;
 }
@@ -339,9 +353,13 @@ export async function tiktokDmChats(f: {
     .limit(1000);
 
   const rows: DmChatRow[] = [];
+  const seen = new Set<string>(); // one person via two webhooks is one chat
   for (const d of days) {
     const ch = channels.find((x) => x.connectionId === d.c.connectionId && x.channelId === d.c.channelId);
     if (!ch) continue;
+    const person = `${ch.accountId ?? d.c.channelId}|${d.c.senderId}|${d.day}`;
+    if (seen.has(person)) continue;
+    seen.add(person);
     const isNew = chatDay(d.c.firstMessageAt) === d.day;
     const waiting = d.c.latestMessageFrom === "customer";
     if (f.only === "new" && !isNew) continue;

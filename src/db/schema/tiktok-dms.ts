@@ -1,4 +1,4 @@
-import { index, integer, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { id, timestamps } from "./columns";
 import { tiktokAccounts } from "./tiktok-accounts";
 import { watiConnections } from "./wati";
@@ -31,6 +31,30 @@ export const tiktokDmChannels = pgTable(
   },
   (t) => ({ uq: unique("tiktok_dm_channels_uq").on(t.connectionId, t.channelId) })
 );
+
+/**
+ * One TikTok account's connection: its own webhook URL, pasted into WATI →
+ * Webhooks (channel TikTok). WATI doesn't name the account in the webhook, so
+ * the URL is what says whose DMs these are. One per handle.
+ */
+export const tiktokDmConnectors = pgTable("tiktok_dm_connectors", {
+  id: id(),
+  accountId: uuid("account_id")
+    .notNull()
+    .unique("tiktok_dm_connectors_account_uq")
+    .references(() => tiktokAccounts.id, { onDelete: "cascade" }),
+  connectionId: uuid("connection_id")
+    .notNull()
+    .references(() => watiConnections.id, { onDelete: "cascade" }),
+  // The secret part of the URL. WATI doesn't sign webhooks, so this IS the check.
+  webhookKey: text("webhook_key").notNull().unique("tiktok_dm_connectors_key_uq"),
+  // The WATI channel of the first DM. A DM from a different channel on this URL
+  // is kept but not counted for the handle until an admin links it.
+  channelId: text("channel_id"),
+  isActive: boolean("is_active").notNull().default(true),
+  lastEventAt: timestamp("last_event_at", { withTimezone: true }),
+  ...timestamps(),
+});
 
 /** One TikTok user who DM'd one channel. A DM has no phone number: `senderId` is TikTok's id for them. */
 export const tiktokDmContacts = pgTable(

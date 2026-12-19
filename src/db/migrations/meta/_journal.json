@@ -351,6 +351,13 @@
       "when": 1795578311407,
       "tag": "0049_tiktok_dms",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797500520651,
+      "tag": "0050_tiktok_dm_connectors",
+      "breakpoints": true
     }
   ]
 }

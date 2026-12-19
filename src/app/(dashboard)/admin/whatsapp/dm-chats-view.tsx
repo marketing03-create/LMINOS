@@ -83,7 +83,7 @@ export function DmChatsView({
           ) : (
             <>
               No TikTok account connected yet.{" "}
-              <Link href="/admin/integrations#tiktok-dms" className="font-medium text-blue-600 underline dark:text-blue-400">
+              <Link href="/admin/integrations#streamers" className="font-medium text-blue-600 underline dark:text-blue-400">
                 Integrations
               </Link>
             </>

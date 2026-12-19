@@ -4,8 +4,10 @@ import { requireAdminPage } from "@/lib/auth/page-guard";
 import { whatsappChats, whatsappLog, type ChatsResult, type LogResult, type LogStatus } from "@/lib/wati/log";
 import { ChatsView } from "./chats-view";
 import { DmChatsView } from "./dm-chats-view";
+import { DmDailyView } from "./dm-daily-view";
 import { TikTokMark, WhatsAppMark } from "@/components/channel-mark";
 import { tiktokDmChats, type DmChatRow } from "@/lib/wati/tiktok";
+import { tiktokDmDaily, type DmDaily } from "@/lib/wati/tiktok-daily";
 import { chatDay } from "@/lib/wati/chats";
 import { LogFilters } from "./log-filters";
 import {
@@ -80,20 +82,34 @@ export default async function WhatsAppLogPage({ searchParams }: { searchParams: 
   const only = sp.only === "new" || sp.only === "returning" || sp.only === "waiting" ? sp.only : undefined;
 
   const channel: "whatsapp" | "tiktok" = sp.ch === "tiktok" && !live ? "tiktok" : "whatsapp";
+  // TikTok opens on the day-by-day count per host; a tile or a host's row opens the chats.
+  const dmView: "daily" | "chats" = sp.view === "chats" || only ? "chats" : "daily";
 
   let data: LogResult | null = null;
   let chats: ChatsResult | null = null;
   let dmAll: DmChatRow[] | null = null;
+  let dmDaily: DmDaily | null = null;
   let dmConnected = false;
+  let streamerHandle: string | null = null;
   let error: string | null = null;
   try {
     if (channel === "tiktok") {
       const fromDay = day ?? chatDay(choice.range.start);
       const toDay = day ?? chatDay(new Date(choice.range.end.getTime() - 1));
-      dmAll = await tiktokDmChats({ fromDay, toDay, accountId: streamer, connIds });
+      if (dmView === "daily") dmDaily = await tiktokDmDaily({ fromDay, toDay, accountId: streamer, connIds });
+      else dmAll = await tiktokDmChats({ fromDay, toDay, accountId: streamer, connIds });
       const { db } = await import("@/db/client");
-      const { tiktokDmChannels, watiConnections } = await import("@/db/schema");
-      dmConnected = (await db.select({ id: tiktokDmChannels.id }).from(tiktokDmChannels).limit(1)).length > 0;
+      const { tiktokAccounts, tiktokDmChannels, tiktokDmConnectors, watiConnections } = await import("@/db/schema");
+      const [ch, co] = await Promise.all([
+        db.select({ id: tiktokDmChannels.id }).from(tiktokDmChannels).limit(1),
+        db.select({ id: tiktokDmConnectors.id }).from(tiktokDmConnectors).limit(1),
+      ]);
+      dmConnected = ch.length + co.length > 0;
+      if (streamer) {
+        const { eq } = await import("drizzle-orm");
+        const [a] = await db.select({ handle: tiktokAccounts.handle }).from(tiktokAccounts).where(eq(tiktokAccounts.id, streamer)).limit(1);
+        streamerHandle = a?.handle ?? null;
+      }
       const conns = await db.select({ id: watiConnections.id, name: watiConnections.name }).from(watiConnections).orderBy(watiConnections.createdAt);
       chats = { rows: [], total: 0, truncated: false, summary: { chats: 0, newChats: 0, returning: 0, waiting: 0 }, perNumber: [], connections: conns };
     } else if (view === "chats") {
@@ -128,7 +144,7 @@ export default async function WhatsAppLogPage({ searchParams }: { searchParams: 
       clear: { live: undefined },
     });
   if (day) chips.push({ label: dayFmt.format(new Date(`${day}T00:00:00Z`)), clear: { day: undefined } });
-  if (streamer) chips.push({ label: "One streamer's WATI account", clear: { streamer: undefined } });
+  if (streamer) chips.push({ label: streamerHandle ? `@${streamerHandle}` : "One streamer's WATI account", clear: { streamer: undefined } });
   if (status === "tracked") chips.push({ label: "Reply tracked", clear: { status: undefined } });
 
   const keep: Record<string, string> = {};
@@ -138,7 +154,11 @@ export default async function WhatsAppLogPage({ searchParams }: { searchParams: 
   if (status !== "all") keep.status = status;
   if (view === "first" && !live && status === "all") keep.view = "first";
   if (only) keep.only = only;
-  if (channel === "tiktok") keep.ch = "tiktok";
+  if (channel === "tiktok") {
+    keep.ch = "tiktok";
+    if (dmView === "chats") keep.view = "chats";
+    else delete keep.view;
+  }
 
   return (
     <div className="px-4 py-5 sm:p-8">
@@ -205,6 +225,31 @@ export default async function WhatsAppLogPage({ searchParams }: { searchParams: 
         </nav>
       )}
 
+      {channel === "tiktok" && (
+        <nav aria-label="View" className="mb-4 ml-0 inline-flex sm:ml-3 rounded-lg border border-zinc-200 bg-zinc-50 p-1 dark:border-zinc-800 dark:bg-zinc-900">
+          {(
+            [
+              ["daily", "Daily"],
+              ["chats", "Chats"],
+            ] as const
+          ).map(([key, label]) => (
+            <Link
+              key={key}
+              href={href({ view: key === "chats" ? "chats" : undefined, only: undefined, day: key === "daily" ? undefined : day })}
+              aria-current={dmView === key ? "page" : undefined}
+              scroll={false}
+              className={`inline-flex min-h-9 items-center rounded-md px-3 text-sm font-medium ${
+                dmView === key
+                  ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-zinc-100"
+                  : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+              }`}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+      )}
+
       <LogFilters
         choice={choice}
         connections={data?.connections ?? chats?.connections ?? []}
@@ -237,6 +282,13 @@ export default async function WhatsAppLogPage({ searchParams }: { searchParams: 
         </div>
       )}
 
+      {dmDaily && (
+        <DmDailyView
+          data={dmDaily}
+          href={(to) => href({ view: "chats", only: to.only, day: to.day ?? day, streamer: to.streamer ?? streamer })}
+        />
+      )}
+
       {dmAll && (
         <DmChatsView
           all={dmAll}
@@ -244,12 +296,12 @@ export default async function WhatsAppLogPage({ searchParams }: { searchParams: 
             only === "new" ? r.isNew : only === "returning" ? !r.isNew : only === "waiting" ? r.latestMessageFrom === "customer" : true
           )}
           only={only === "new" || only === "returning" || only === "waiting" ? only : undefined}
-          href={(o) => href({ only: o })}
+          href={(o) => href({ view: "chats", only: o })}
           connected={dmConnected}
         />
       )}
 
-      {chats && !dmAll && <ChatsView data={chats} only={only} href={(o) => href({ only: o })} />}
+      {chats && channel === "whatsapp" && <ChatsView data={chats} only={only} href={(o) => href({ only: o })} />}
 
       {data && (
         <>

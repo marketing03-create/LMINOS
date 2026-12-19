@@ -36,6 +36,11 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },
+  async redirects() {
+    // The Customers page was removed (it needed Google Drive). Without this an
+    // old bookmark would be read as a live's id by /tiktok-live/[id].
+    return [{ source: "/tiktok-live/customers", destination: "/tiktok-live", permanent: false }];
+  },
   experimental: {
     // Client router cache: revisiting a section within 30s reuses the cached
     // page instantly instead of re-rendering on the server. Mutations still

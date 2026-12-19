@@ -1,16 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Sheet } from "@/components/mobile/sheet";
 import { refreshEverywhere } from "@/app/actions/refresh-everywhere";
-import { Label, Panel, StatusPill, btn, field } from "./ui";
+import { Label, btn, field } from "./ui";
 import type { HandleLinkView, WatiConnectionView } from "./wati-connections";
 
 /**
  * Lead routing: which WhatsApp numbers (on which WATI accounts) each TikTok
- * handle's leads arrive on. One row per handle; a handle can have several
- * numbers, even on several WATI accounts. The editor saves the whole set at
- * once (POST /api/admin/wati/links).
+ * handle's leads arrive on. A handle can have several numbers, even on several
+ * WATI accounts. The editor saves the whole set at once (POST
+ * /api/admin/wati/links).
  */
 
 /** 60164328160 → +60 16-432 8160 (Malaysian mobiles); anything else as +digits. */
@@ -23,119 +22,21 @@ function waUrl(number: string, code: string | null) {
   return `https://wa.me/${number}?text=${encodeURIComponent(code ? `Hi ${code}` : "Hi")}`;
 }
 
-export function LeadRouting({
-  handles,
-  connections,
-}: {
-  handles: HandleLinkView[];
-  connections: WatiConnectionView[];
-}) {
-  const [editing, setEditing] = useState<HandleLinkView | null>(null);
-  const name = (id: string) => connections.find((c) => c.id === id)?.name ?? "WATI";
-
+/** A handle's numbers on one WATI account as chips, each with its click-to-WhatsApp link. */
+export function NumberChips({ h, connection }: { h: HandleLinkView; connection: WatiConnectionView }) {
+  const links = h.links.filter((l) => l.connectionId === connection.id);
   return (
-    <>
-      {/* Phone: one card per handle. */}
-      <ul className="space-y-3 lg:hidden">
-        {handles.map((h) => (
-          <li key={h.accountId}>
-            <Panel className="p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="break-all font-mono text-sm font-medium">@{h.handle}</div>
-                  <div className="mt-1 flex flex-wrap gap-1.5 text-xs text-zinc-500">
-                    {h.code && <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono dark:bg-zinc-800">{h.code}</span>}
-                    {h.autoFillTotalLeads && <span>Auto-fill on</span>}
-                  </div>
-                </div>
-                <button type="button" onClick={() => setEditing(h)} className={btn.secondary}>
-                  {h.links.length ? "Edit" : "Link"}
-                </button>
-              </div>
-              <NumberChips h={h} name={name} connections={connections} className="mt-3" />
-            </Panel>
-          </li>
-        ))}
-      </ul>
-
-      {/* Desktop: one table. */}
-      <Panel className="hidden overflow-hidden lg:block">
-        <table className="w-full text-sm">
-          <thead className="border-b border-zinc-200 bg-zinc-50 text-left text-xs font-medium uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900">
-            <tr>
-              <th className="w-48 px-4 py-2.5">Handle</th>
-              <th className="px-4 py-2.5">WhatsApp numbers</th>
-              <th className="w-24 px-4 py-2.5">Code</th>
-              <th className="w-28 px-4 py-2.5">Auto-fill</th>
-              <th className="w-24 px-4 py-2.5" aria-label="Actions" />
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-            {handles.map((h) => (
-              <tr key={h.accountId} className="align-top">
-                <td className="px-4 py-3 font-mono font-medium">@{h.handle}</td>
-                <td className="px-4 py-3">
-                  <NumberChips h={h} name={name} connections={connections} />
-                </td>
-                <td className="px-4 py-3 font-mono text-zinc-700 dark:text-zinc-300">{h.code ?? "—"}</td>
-                <td className="px-4 py-3">
-                  {h.links.length ? (
-                    <StatusPill tone={h.autoFillTotalLeads ? "ok" : "off"}>
-                      {h.autoFillTotalLeads ? "On" : "Off"}
-                    </StatusPill>
-                  ) : (
-                    <span className="text-zinc-400">—</span>
-                  )}
-                </td>
-                <td className="px-4 py-3 text-right">
-                  <button type="button" onClick={() => setEditing(h)} className={btn.secondary}>
-                    {h.links.length ? "Edit" : "Link"}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Panel>
-
-      <Sheet open={editing !== null} onClose={() => setEditing(null)} title={editing ? `@${editing.handle}` : ""}>
-        {editing && (
-          <RoutingForm key={editing.accountId} h={editing} connections={connections} onDone={() => setEditing(null)} />
-        )}
-      </Sheet>
-    </>
-  );
-}
-
-/** Each linked number as a chip: account · number, with its click-to-WhatsApp link. */
-function NumberChips({
-  h,
-  name,
-  connections,
-  className = "",
-}: {
-  h: HandleLinkView;
-  name: (id: string) => string;
-  connections: WatiConnectionView[];
-  className?: string;
-}) {
-  if (h.links.length === 0) {
-    return <span className={`text-sm text-zinc-400 ${className}`}>Not linked</span>;
-  }
-  return (
-    <ul className={`flex flex-wrap gap-2 ${className}`}>
-      {h.links.map((l) => {
+    <ul className="flex flex-wrap gap-2">
+      {links.map((l) => {
         // "Any number" links the account's first known number for the wa.me link.
-        const number = l.channelPhone ?? connections.find((c) => c.id === l.connectionId)?.numbers[0] ?? null;
+        const number = l.channelPhone ?? connection.numbers[0] ?? null;
         return (
           <li
             key={`${l.connectionId}-${l.channelPhone ?? "any"}`}
-            className="inline-flex max-w-full items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 py-1 pl-2.5 pr-1 dark:border-zinc-700 dark:bg-zinc-900"
+            className="inline-flex max-w-full items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 pl-2.5 pr-1 lg:py-1 dark:border-zinc-700 dark:bg-zinc-900"
           >
-            <span className="min-w-0 truncate text-xs">
-              <span className="text-zinc-500 dark:text-zinc-400">{name(l.connectionId)}</span>
-              <span className="mx-1 text-zinc-300 dark:text-zinc-600">·</span>
-              <span className="font-medium tabular-nums">{l.channelPhone ? fmtPhone(l.channelPhone) : "Any number"}</span>
+            <span className="min-w-0 truncate text-sm font-medium tabular-nums">
+              {l.channelPhone ? fmtPhone(l.channelPhone) : "Any number"}
             </span>
             {number && <CopyLink url={waUrl(number, h.code)} />}
           </li>
@@ -164,7 +65,7 @@ function CopyLink({ url }: { url: string }) {
       type="button"
       onClick={copy}
       title={url}
-      className="inline-flex h-8 items-center rounded-md px-2 text-xs font-medium text-blue-600 hover:bg-blue-50 active:bg-blue-100 dark:text-blue-400 dark:hover:bg-blue-950/40"
+      className="inline-flex h-11 items-center rounded-md px-2 text-xs font-medium text-blue-600 hover:bg-blue-50 active:bg-blue-100 lg:h-8 dark:text-blue-400 dark:hover:bg-blue-950/40"
     >
       {state === "yes" ? "Copied ✓" : "Copy link"}
     </button>
@@ -173,7 +74,7 @@ function CopyLink({ url }: { url: string }) {
 
 type Row = { connectionId: string; phone: string };
 
-function RoutingForm({
+export function RoutingForm({
   h,
   connections,
   onDone,

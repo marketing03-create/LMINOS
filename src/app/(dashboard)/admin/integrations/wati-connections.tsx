@@ -1,15 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { Sheet } from "@/components/mobile/sheet";
 import { refreshEverywhere } from "@/app/actions/refresh-everywhere";
-import { LeadRouting, fmtPhone } from "./lead-routing";
-import { Label, Panel, Section, Stat, StatusPill, btn, field } from "./ui";
+import { WhatsAppMark } from "@/components/channel-mark";
+import { CopyUrl } from "./copy-url";
+import { fmtPhone } from "./lead-routing";
+import { Setup } from "./setup";
+import { BlockHead, Label, Stat, StatusPill, btn, field } from "./ui";
 
 /**
- * WhatsApp (WATI): one card per WATI account — status, customers, the webhook
- * URL to paste into WATI, the API check and the daily cross-check — then the
- * Lead routing table (which numbers each TikTok handle's leads arrive on).
+ * WhatsApp (WATI): one account's block — status, customers, the webhook URL to
+ * paste into WATI, the API check and the daily cross-check — its edit form, and
+ * "cross-check a day". Placed by streamer-cards.tsx.
  *
  * The API token never comes back to the page (`hasToken` only), so the edit
  * form's token field is always blank and blank means "keep the saved one".
@@ -77,7 +79,7 @@ function fmtReply(m: number): string {
   return `${h}h ${Math.round(m % 60)}m`;
 }
 
-async function call(url: string, body: unknown): Promise<{ ok: boolean; error?: string }> {
+export async function call(url: string, body: unknown): Promise<{ ok: boolean; error?: string }> {
   try {
     const res = await fetch(url, {
       method: "POST",
@@ -94,110 +96,27 @@ async function call(url: string, body: unknown): Promise<{ ok: boolean; error?: 
   }
 }
 
+const digits = (p: string | null) => (p ?? "").replace(/\D/g, "");
+
 /**
- * Copy with the same fallback as the user invite: clipboard is refused in
- * several in-app webviews, so on failure select the text for a manual copy.
+ * One WATI account: status, today's numbers, then its setup (webhook URL, API,
+ * daily check). In a streamer's card `handle` limits today's counts to the
+ * numbers routed to them; without it, the account belongs to nobody yet.
  */
-function useCopy() {
-  // The element to select on failure, held in state (a callback ref sets it).
-  const [el, setRef] = useState<HTMLElement | null>(null);
-  const [state, setState] = useState<"yes" | "failed" | null>(null);
-  async function copy(text: string) {
-    try {
-      if (!navigator.clipboard) throw new Error("clipboard unavailable");
-      await navigator.clipboard.writeText(text);
-      setState("yes");
-      setTimeout(() => setState(null), 2000);
-    } catch {
-      setState("failed");
-      if (el) {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        const sel = window.getSelection();
-        sel?.removeAllRanges();
-        sel?.addRange(range);
-      }
-    }
-  }
-  return { setRef, state, copy };
-}
-
-export function WatiConnections({
-  connections,
-  handles,
-  yesterday,
-}: {
-  connections: WatiConnectionView[];
-  handles: HandleLinkView[];
-  /** Malaysia's yesterday, YYYY-MM-DD — the cross-check's default day. */
-  yesterday: string;
-}) {
-  const [editing, setEditing] = useState<WatiConnectionView | "new" | null>(null);
-
-  return (
-    <Section
-      id="whatsapp"
-      title="WhatsApp (WATI)"
-      meta={`${connections.length} account${connections.length === 1 ? "" : "s"}`}
-      action={
-        <button type="button" onClick={() => setEditing("new")} className={btn.secondary}>
-          + Add account
-        </button>
-      }
-    >
-      {connections.length === 0 ? (
-        <button
-          type="button"
-          onClick={() => setEditing("new")}
-          className="flex min-h-16 w-full items-center justify-center rounded-xl border border-dashed border-zinc-300 px-4 text-sm text-zinc-500 active:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-400 dark:active:bg-zinc-900"
-        >
-          No WATI account connected
-        </button>
-      ) : (
-        <div className="space-y-8">
-          <div>
-            <div className="grid gap-4 xl:grid-cols-2">
-              {connections.map((c) => (
-                <AccountCard key={c.id} c={c} handles={handles} onEdit={() => setEditing(c)} />
-              ))}
-            </div>
-            <CrossCheckRun yesterday={yesterday} />
-          </div>
-
-          <div>
-            <h3 className="mb-3 text-sm font-semibold text-zinc-900 dark:text-zinc-100">Lead routing</h3>
-            <LeadRouting handles={handles} connections={connections} />
-          </div>
-        </div>
-      )}
-
-      <Sheet
-        open={editing !== null}
-        onClose={() => setEditing(null)}
-        title={editing === "new" ? "Add WATI account" : (editing?.name ?? "")}
-      >
-        {editing !== null && (
-          <ConnectionForm
-            key={editing === "new" ? "new" : editing.id}
-            existing={editing === "new" ? null : editing}
-            onDone={() => setEditing(null)}
-          />
-        )}
-      </Sheet>
-    </Section>
-  );
-}
-
-function AccountCard({
+export function AccountBlock({
   c,
+  handle,
   handles,
   onEdit,
+  children,
 }: {
   c: WatiConnectionView;
+  handle?: HandleLinkView;
   handles: HandleLinkView[];
   onEdit: () => void;
+  /** Shown between the counts and the setup (the streamer's WhatsApp numbers). */
+  children?: React.ReactNode;
 }) {
-  const { setRef: urlRef, state: urlState, copy: copyUrl } = useCopy();
   const [test, setTest] = useState<{ busy: boolean; msg: string | null; ok: boolean }>({
     busy: false,
     msg: null,
@@ -205,9 +124,20 @@ function AccountCard({
   });
 
   const state = !c.isActive ? "off" : c.lastEventAt ? "connected" : "waiting";
-  const linkedHere = handles.filter((h) => h.links.some((l) => l.connectionId === c.id));
+  // These two are worked out per account: with another streamer on it, they're nobody's own.
+  const shared = !!handle && handles.some((h) => h.accountId !== handle.accountId && h.links.some((l) => l.connectionId === c.id));
+  const reply = !shared && c.repliesTracked && c.replyMedianToday !== null ? fmtReply(c.replyMedianToday) : null;
   const quiet = c.lastCustomerHours === null || c.lastCustomerHours > 3;
   const latest = c.checks[0];
+
+  const links = (h: HandleLinkView) => h.links.filter((l) => l.connectionId === c.id);
+  // A link without a number takes every number on the account.
+  const covers = (ls: HandleLinkView["links"], number: string | null) =>
+    ls.some((l) => !l.channelPhone || digits(l.channelPhone) === digits(number));
+  const today = handle ? c.today.filter((n) => covers(links(handle), n.number)) : c.today;
+  // Numbers with chats today that no streamer is linked to: they count for nobody.
+  const routed = handles.flatMap(links);
+  const unrouted = routed.length > 0 ? c.today.filter((n) => !covers(routed, n.number)) : [];
 
   async function runTest() {
     setTest({ busy: true, msg: null, ok: false });
@@ -216,50 +146,48 @@ function AccountCard({
   }
 
   return (
-    // min-w-0: a grid item otherwise grows to its longest line (the webhook URL).
-    <Panel className="flex min-w-0 flex-col">
-      <div className="flex items-start justify-between gap-3 border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
-        <div className="min-w-0">
-          <div className="break-words font-semibold">{c.name}</div>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            <StatusPill tone={state === "connected" ? "ok" : state === "waiting" ? "warn" : "off"}>
-              {state === "connected" ? `Connected · ${c.lastEventAgo}` : state === "waiting" ? "Waiting for WATI" : "Off"}
-            </StatusPill>
-            {state !== "off" && !c.repliesTracked && <StatusPill tone="warn">Replies not tracked</StatusPill>}
-          </div>
-        </div>
-        <button type="button" onClick={onEdit} className={btn.secondary}>
-          Edit
-        </button>
-      </div>
+    <div className="space-y-4">
+      <BlockHead
+        mark={<WhatsAppMark className="h-7 w-7" />}
+        title="WhatsApp"
+        sub={c.name}
+        action={
+          <button type="button" onClick={onEdit} aria-label={`Edit ${c.name}`} className={btn.secondary}>
+            Edit
+          </button>
+        }
+      >
+        <StatusPill tone={state === "connected" ? "ok" : state === "waiting" ? "warn" : "off"}>
+          {state === "connected" ? `Connected · ${c.lastEventAgo}` : state === "waiting" ? "Waiting for WATI" : "Off"}
+        </StatusPill>
+        {state !== "off" && !c.repliesTracked && <StatusPill tone="warn">Replies not tracked</StatusPill>}
+      </BlockHead>
 
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-b border-zinc-100 px-4 py-3 dark:border-zinc-800 sm:grid-cols-4">
-        <Stat label="Chats today" value={c.today.reduce((s, n) => s + n.chats, 0)} />
-        <Stat label="New today" value={c.today.reduce((s, n) => s + n.newChats, 0)} />
-        <Stat label="Last customer" value={c.lastCustomerAgo ?? "None yet"} tone={quiet ? "warn" : undefined} />
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+        <Stat label="Chats today" value={today.reduce((s, n) => s + n.chats, 0)} />
+        <Stat label="New today" value={today.reduce((s, n) => s + n.newChats, 0)} />
         <Stat
-          label="Median reply today"
-          value={c.repliesTracked && c.replyMedianToday !== null ? fmtReply(c.replyMedianToday) : "—"}
-          tone={c.repliesTracked && c.replyMedianToday !== null ? "accent" : undefined}
+          label="Last customer"
+          value={shared ? "—" : (c.lastCustomerAgo ?? "None yet")}
+          tone={quiet && !shared ? "warn" : undefined}
         />
+        <Stat label="Median reply" value={reply ?? "—"} tone={reply ? "accent" : undefined} />
       </dl>
 
-      <div className="flex-1 space-y-4 px-4 py-4">
-        <div>
-          <Label>Webhook URL</Label>
-          <div className="flex gap-2">
-            <div
-              ref={urlRef}
-              title={c.webhookUrl}
-              className="flex h-11 min-w-0 flex-1 items-center overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50 px-3 font-mono text-xs text-zinc-700 select-all dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300 lg:h-9"
-            >
-              <span className="truncate">{c.webhookUrl}</span>
-            </div>
-            <button type="button" onClick={() => copyUrl(c.webhookUrl)} className={btn.primary}>
-              {urlState === "yes" ? "Copied ✓" : urlState === "failed" ? "Select" : "Copy"}
-            </button>
-          </div>
+      {children}
+
+      {(handle ? unrouted : today).length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {(handle ? unrouted : today).map((n) => (
+            <StatusPill key={n.number ?? "unknown"} tone="warn">
+              {n.number ? fmtPhone(n.number) : "Unknown number"} · {n.chats} chat{n.chats === 1 ? "" : "s"} not linked
+            </StatusPill>
+          ))}
         </div>
+      )}
+
+      <Setup open={state === "waiting"}>
+        <CopyUrl url={c.webhookUrl} />
 
         <div>
           <Label>API</Label>
@@ -289,41 +217,23 @@ function AccountCard({
           <div>
             <Label>Chats vs WATI</Label>
             <CheckSummary check={latest} />
-            {c.checks.length > 0 && (
-              <details className="group mt-2">
-                <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1 text-sm font-medium text-blue-600 dark:text-blue-400 [&::-webkit-details-marker]:hidden">
-                  Last {c.checks.length} day{c.checks.length === 1 ? "" : "s"}
-                  <span aria-hidden="true" className="transition-transform group-open:rotate-90">
-                    ›
-                  </span>
-                </summary>
-                <CrossCheckList checks={c.checks} />
-              </details>
-            )}
+            <details className="group mt-2">
+              <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1 text-sm font-medium text-blue-600 dark:text-blue-400 [&::-webkit-details-marker]:hidden">
+                Last {c.checks.length} day{c.checks.length === 1 ? "" : "s"}
+                <span aria-hidden="true" className="transition-transform group-open:rotate-90">
+                  ›
+                </span>
+              </summary>
+              <CrossCheckList checks={c.checks} />
+            </details>
           </div>
         )}
-      </div>
-
-      <div className="border-t border-zinc-100 px-4 py-2.5 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
-        {linkedHere.length ? (
-          <>Handles: {linkedHere.map((h) => `@${h.handle}`).join(", ")}</>
-        ) : (
-          "No handle routed here"
-        )}
-        {c.today.length > 0 && (
-          <span className="mt-1 block">
-            Today:{" "}
-            {c.today
-              .map((n) => `${n.number ? fmtPhone(n.number) : "number unknown"} · ${n.chats} chat${n.chats === 1 ? "" : "s"} · ${n.newChats} new`)
-              .join("   |   ")}
-          </span>
-        )}
-      </div>
-    </Panel>
+      </Setup>
+    </div>
   );
 }
 
-function ConnectionForm({
+export function ConnectionForm({
   existing,
   onDone,
 }: {
@@ -622,7 +532,7 @@ function SkippedList({ k }: { k: CrossCheckView }) {
 }
 
 /** Run the cross-check now, for a chosen day (default: yesterday). */
-function CrossCheckRun({ yesterday }: { yesterday: string }) {
+export function CrossCheckRun({ yesterday }: { yesterday: string }) {
   const [day, setDay] = useState(yesterday);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -641,7 +551,7 @@ function CrossCheckRun({ yesterday }: { yesterday: string }) {
   }
 
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <span className="text-sm text-zinc-500 dark:text-zinc-400">Cross-check a day</span>
       <input
         type="date"

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { refreshEverywhere } from "@/app/actions/refresh-everywhere";
-import { Panel, Section, StatusPill, btn } from "./ui";
+import { StatusPill, btn } from "./ui";
 
 /**
  * Google Sheet reports: per handle, a private link a Sheet pulls with
@@ -33,21 +33,8 @@ async function act(accountId: string, action: "create" | "rotate" | "remove"): P
   }
 }
 
-export function SheetReports({ reports }: { reports: SheetReportView[] }) {
-  return (
-    <Section id="sheets" title="Google Sheet reports" meta="daily, per handle">
-      <Panel>
-        <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
-          {reports.map((r) => (
-            <ReportRow key={r.accountId} r={r} />
-          ))}
-        </ul>
-      </Panel>
-    </Section>
-  );
-}
-
-function ReportRow({ r }: { r: SheetReportView }) {
+/** A streamer's Google Sheet report, in their card. */
+export function SheetBlock({ r }: { r: SheetReportView }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -75,10 +62,10 @@ function ReportRow({ r }: { r: SheetReportView }) {
   }
 
   return (
-    <li className="px-4 py-3">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+    <div>
+      <div className="flex flex-col gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="font-mono text-sm font-medium">@{r.handle}</span>
+          <h4 className="text-sm font-semibold">Google Sheet</h4>
           {r.formula ? (
             <StatusPill tone={r.lastFetchedAgo ? "ok" : "warn"}>
               {r.lastFetchedAgo ? `Sheet pulled ${r.lastFetchedAgo}` : "Not used by a Sheet yet"}
@@ -137,6 +124,6 @@ function ReportRow({ r }: { r: SheetReportView }) {
           {err}
         </p>
       )}
-    </li>
+    </div>
   );
 }

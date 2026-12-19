@@ -2,16 +2,12 @@ import { headers } from "next/headers";
 import { eq, isNotNull, sql } from "drizzle-orm";
 import { SyncNowButton } from "./sync-now-button";
 import { TelegramLinkButton } from "./telegram-link-button";
-import {
-  WatiConnections,
-  type HandleLinkView,
-  type WatiConnectionView,
-} from "./wati-connections";
+import type { HandleLinkView, WatiConnectionView } from "./wati-connections";
+import { StreamerCards } from "./streamer-cards";
 import { requireAdminPage } from "@/lib/auth/page-guard";
-import { DriveSetup, type DriveHandleView } from "./drive-setup";
 import { Panel, Section, StatusPill, type Tone } from "./ui";
-import { SheetReports, type SheetReportView } from "./sheet-reports";
-import { TikTokDms, type DmChannelView } from "./tiktok-dms";
+import type { SheetReportView } from "./sheet-reports";
+import type { DmChannelView, DmConnectorView } from "./tiktok-dms";
 import { sheetFormula } from "@/lib/reports/daily-core";
 
 /**
@@ -189,33 +185,6 @@ async function loadWati(): Promise<WatiData | null> {
   }
 }
 
-/**
- * The Google Drive card: the saved service account's email (never the key) and
- * each active handle's Shared Drive. Null = hide it (tables not migrated yet).
- */
-async function loadDrive(): Promise<{ email: string | null; handles: DriveHandleView[] } | null> {
-  try {
-    const { db } = await import("@/db/client");
-    const { driveSettings, tiktokAccounts, tiktokDriveLinks } = await import("@/db/schema");
-    const setting = await db.select({ email: driveSettings.clientEmail }).from(driveSettings).limit(1);
-    const handles = await db
-      .select({
-        accountId: tiktokAccounts.id,
-        handle: tiktokAccounts.handle,
-        sharedDriveId: tiktokDriveLinks.sharedDriveId,
-        sharedDriveName: tiktokDriveLinks.sharedDriveName,
-      })
-      .from(tiktokAccounts)
-      .leftJoin(tiktokDriveLinks, eq(tiktokDriveLinks.accountId, tiktokAccounts.id))
-      .where(eq(tiktokAccounts.isActive, true))
-      .orderBy(tiktokAccounts.handle);
-    return { email: setting[0]?.email ?? null, handles };
-  } catch (err) {
-    console.error("[integrations] Drive load failed:", err);
-    return null;
-  }
-}
-
 /** Each active handle's Google Sheet link (key + last pull). Null = hide the card. */
 async function loadReports(): Promise<
   { accountId: string; handle: string; key: string | null; lastFetchedAgo: string | null }[] | null
@@ -245,19 +214,38 @@ async function loadReports(): Promise<
   }
 }
 
-/** TikTok DM channels (WATI's TikTok connection). Null = couldn't load (e.g. before migration 0049). */
-async function loadDms(): Promise<{ channels: DmChannelView[]; handles: { id: string; handle: string }[] } | null> {
+type DmConnectorRow = Omit<DmConnectorView, "webhookUrl"> & { webhookKey: string };
+
+/** TikTok DM connectors, and any other TikTok channel WATI has sent DMs from. Null = couldn't load (e.g. before migration 0050). */
+async function loadDms(): Promise<{
+  connectors: DmConnectorRow[];
+  channels: DmChannelView[];
+} | null> {
   try {
-    const { db } = await import("@/db/client");
-    const { tiktokAccounts } = await import("@/db/schema");
     const { tiktokDmChannelList } = await import("@/lib/wati/tiktok");
+    const { tiktokConnectorList } = await import("@/lib/wati/tiktok-connectors");
     const now = Date.now();
-    const [rows, handles] = await Promise.all([
+    const [connectors, rows] = await Promise.all([
+      tiktokConnectorList(),
       tiktokDmChannelList(),
-      db.select({ id: tiktokAccounts.id, handle: tiktokAccounts.handle }).from(tiktokAccounts).orderBy(tiktokAccounts.handle),
     ]);
+    // A channel already shown as a connector's card isn't listed twice.
+    const carded = new Set(connectors.map((c) => `${c.connectionId}|${c.channelId}|${c.accountId}`));
     return {
-      channels: rows.map((r) => ({
+      connectors: connectors.map((c) => ({
+        id: c.id,
+        accountId: c.accountId,
+        handle: c.handle,
+        connectionName: c.connectionName,
+        webhookKey: c.webhookKey,
+        isActive: c.isActive,
+        lastEventAgo: c.lastEventAt ? ago(now - c.lastEventAt.getTime()) : null,
+        lastDmAgo: c.lastDmAt ? ago(now - c.lastDmAt.getTime()) : null,
+        dmsToday: c.dmsToday,
+        newToday: c.newToday,
+        waiting: c.waiting,
+      })),
+      channels: rows.filter((r) => !carded.has(`${r.connectionId}|${r.channelId}|${r.accountId}`)).map((r) => ({
         id: r.id,
         connectionName: r.connectionName,
         label: r.label ?? r.handle,
@@ -266,7 +254,6 @@ async function loadDms(): Promise<{ channels: DmChannelView[]; handles: { id: st
         lastSeenAgo: ago(now - r.lastSeenAt.getTime()),
         dmsToday: r.dmsToday,
       })),
-      handles,
     };
   } catch (err) {
     console.error("[integrations] TikTok DMs load failed:", err instanceof Error ? err.name : "error");
@@ -278,7 +265,6 @@ export default async function IntegrationsPage() {
   // Page-level role check: the layout's check can be skipped (see page-guard.ts).
   await requireAdminPage();
   const [{ pairedUsers, error }, wati] = await Promise.all([load(), loadWati()]);
-  const drive = await loadDrive();
   const reportRows = await loadReports();
   const dms = await loadDms();
   // The webhook URL WATI must call, on whatever host this page is served from.
@@ -319,11 +305,14 @@ export default async function IntegrationsPage() {
   const watiTotal = watiViews?.length ?? 0;
   const watiConnected = watiViews?.filter((c) => c.isActive && c.lastEventAt).length ?? 0;
   const watiQuiet = watiViews?.some((c) => c.isActive && (c.lastCustomerHours === null || c.lastCustomerHours > 24)) ?? false;
+  const dmTotal = (dms?.connectors.length ?? 0) + (dms?.channels.length ?? 0);
+  const dmConnected =
+    (dms?.connectors.filter((c) => c.isActive && c.lastEventAgo).length ?? 0) + (dms?.channels.filter((c) => c.accountId).length ?? 0);
   const tiles: { href: string; name: string; tone: Tone; status: string }[] = [
     ...(watiViews
       ? [
           {
-            href: "#whatsapp",
+            href: "#streamers",
             name: "WhatsApp (WATI)",
             tone: (watiTotal === 0 ? "warn" : watiQuiet ? "warn" : "ok") as Tone,
             status: watiTotal === 0 ? "No account" : `${watiConnected} of ${watiTotal} connected`,
@@ -333,30 +322,17 @@ export default async function IntegrationsPage() {
     ...(dms
       ? [
           {
-            href: "#tiktok-dms",
+            href: "#streamers",
             name: "TikTok DMs",
-            tone: (dms.channels.length === 0 ? "off" : dms.channels.some((c) => !c.accountId) ? "warn" : "ok") as Tone,
-            status:
-              dms.channels.length === 0
-                ? "Not connected"
-                : `${dms.channels.filter((c) => c.accountId).length} of ${dms.channels.length} linked`,
-          },
-        ]
-      : []),
-    ...(drive
-      ? [
-          {
-            href: "#drive",
-            name: "Google Drive",
-            tone: (drive.email ? "ok" : "warn") as Tone,
-            status: drive.email ? "Connected" : "Not connected",
+            tone: (dmTotal === 0 ? "off" : dmConnected < dmTotal ? "warn" : "ok") as Tone,
+            status: dmTotal === 0 ? "Not connected" : `${dmConnected} of ${dmTotal} connected`,
           },
         ]
       : []),
     ...(sheetReports
       ? [
           {
-            href: "#sheets",
+            href: "#streamers",
             name: "Google Sheets",
             tone: (sheetReports.some((r) => r.formula) ? "ok" : "off") as Tone,
             status: `${sheetReports.filter((r) => r.formula).length} report${sheetReports.filter((r) => r.formula).length === 1 ? "" : "s"}`,
@@ -390,7 +366,7 @@ export default async function IntegrationsPage() {
         </div>
       )}
 
-      <nav aria-label="Services" className="mb-10 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-7">
+      <nav aria-label="Services" className="mb-10 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {tiles.map((t) => (
           <a
             key={t.name}
@@ -406,15 +382,25 @@ export default async function IntegrationsPage() {
       </nav>
 
       <div className="space-y-12">
-        {watiViews && wati && (
-          <WatiConnections connections={watiViews} handles={wati.handles} yesterday={wati.yesterday} />
+        {watiViews && wati ? (
+          <StreamerCards
+            connections={watiViews}
+            handles={wati.handles}
+            yesterday={wati.yesterday}
+            connectors={
+              dms?.connectors.map(({ webhookKey, ...c }) => ({
+                ...c,
+                webhookUrl: `${proto}://${host}/api/webhooks/tiktok/${webhookKey}`,
+              })) ?? null
+            }
+            channels={dms?.channels ?? []}
+            sheets={sheetReports}
+          />
+        ) : (
+          <Section id="streamers" title="Live streamers">
+            <StatusPill tone="bad">Couldn&apos;t load</StatusPill>
+          </Section>
         )}
-
-        {dms && <TikTokDms channels={dms.channels} handles={dms.handles} />}
-
-        {drive && <DriveSetup email={drive.email} handles={drive.handles} />}
-
-        {sheetReports && <SheetReports reports={sheetReports} />}
 
         <Section id="services" title="Services">
           <Panel>
